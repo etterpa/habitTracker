@@ -1,5 +1,6 @@
-import type { FormEvent } from "react"
+import type { DragEvent, FormEvent } from "react"
 import { useState } from "react"
+import { twMerge } from "tailwind-merge"
 import { Button } from "../components/Button"
 import { Field, Label, Select } from "../components/Field"
 import { AppLayout } from "../layout/AppLayout"
@@ -8,14 +9,19 @@ import {
   deleteMediaItem,
   listMedia,
   moveMediaItem,
+  reorderMediaItem,
   updateMediaItem,
 } from "../services/mediaService"
 import type { MediaItem, MediaKind } from "../types/models"
+
+const DRAG_ID_MIME = "application/x-habit-media-id"
 
 export function MediaPage() {
   const [items, setItems] = useState<MediaItem[]>(() => listMedia())
   const [newTitle, setNewTitle] = useState("")
   const [newKind, setNewKind] = useState<MediaKind>("film")
+  const [dragOverId, setDragOverId] = useState<string | null>(null)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
 
   const refresh = () => setItems(listMedia())
 
@@ -28,12 +34,39 @@ export function MediaPage() {
     refresh()
   }
 
+  const handleDragStart = (e: DragEvent, id: string) => {
+    e.dataTransfer.effectAllowed = "move"
+    e.dataTransfer.setData(DRAG_ID_MIME, id)
+    setDraggingId(id)
+  }
+
+  const handleDragEnd = () => {
+    setDraggingId(null)
+    setDragOverId(null)
+  }
+
+  const handleDragOver = (e: DragEvent, targetId: string) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = "move"
+    setDragOverId(targetId)
+  }
+
+  const handleDrop = (e: DragEvent, targetId: string) => {
+    e.preventDefault()
+    const draggedId = e.dataTransfer.getData(DRAG_ID_MIME)
+    setDragOverId(null)
+    setDraggingId(null)
+    if (draggedId === "" || draggedId === targetId) return
+    reorderMediaItem(draggedId, targetId)
+    refresh()
+  }
+
   return (
     <AppLayout width="lg">
       <header>
         <h1 className="text-2xl sm:text-3xl font-bold">Media</h1>
         <p className="text-sm text-zinc-400 mt-1">
-          Films and songs — reorder and save locally
+          Drag the handle to reorder, or use arrows. Saved locally.
         </p>
       </header>
 
@@ -76,7 +109,16 @@ export function MediaPage() {
               item={item}
               index={index}
               total={items.length}
+              isDragging={draggingId === item.id}
+              isDragOver={dragOverId === item.id && draggingId !== item.id}
               onChange={refresh}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
+              onDragOver={handleDragOver}
+              onDrop={handleDrop}
+              onDragLeave={id => {
+                setDragOverId(current => (current === id ? null : current))
+              }}
             />
           ))}
         </ul>
@@ -89,10 +131,29 @@ type MediaRowProps = {
   item: MediaItem
   index: number
   total: number
+  isDragging: boolean
+  isDragOver: boolean
   onChange: () => void
+  onDragStart: (e: DragEvent, id: string) => void
+  onDragEnd: () => void
+  onDragOver: (e: DragEvent, targetId: string) => void
+  onDrop: (e: DragEvent, targetId: string) => void
+  onDragLeave: (id: string) => void
 }
 
-function MediaRow({ item, index, total, onChange }: MediaRowProps) {
+function MediaRow({
+  item,
+  index,
+  total,
+  isDragging,
+  isDragOver,
+  onChange,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+  onDragLeave,
+}: MediaRowProps) {
   const [title, setTitle] = useState(item.title)
   const [kind, setKind] = useState(item.kind)
 
@@ -103,12 +164,32 @@ function MediaRow({ item, index, total, onChange }: MediaRowProps) {
   }
 
   return (
-    <li className="rounded-xl bg-zinc-800 p-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-      <div className="flex items-center gap-2 sm:w-24 shrink-0">
+    <li
+      className={twMerge(
+        "rounded-xl bg-zinc-800 p-3 flex flex-col gap-3 sm:flex-row sm:items-center transition-shadow",
+        isDragging && "opacity-50",
+        isDragOver && "ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-900",
+      )}
+      onDragOver={e => onDragOver(e, item.id)}
+      onDrop={e => onDrop(e, item.id)}
+      onDragLeave={() => onDragLeave(item.id)}
+    >
+      <div className="flex items-center gap-2 sm:w-32 shrink-0">
+        <button
+          type="button"
+          draggable
+          onDragStart={e => onDragStart(e, item.id)}
+          onDragEnd={onDragEnd}
+          className="touch-none cursor-grab active:cursor-grabbing rounded-lg px-2 py-3 text-zinc-500 hover:bg-zinc-700 hover:text-zinc-300"
+          aria-label="Drag to reorder"
+          title="Drag to reorder"
+        >
+          <GripIcon />
+        </button>
         <span className="text-xs font-mono text-zinc-500 w-6 text-right">
           {index + 1}
         </span>
-        <div className="flex gap-1">
+        <div className="flex gap-1 sm:hidden">
           <Button
             type="button"
             variant="secondary"
@@ -148,7 +229,10 @@ function MediaRow({ item, index, total, onChange }: MediaRowProps) {
         onChange={e => {
           const next = e.target.value as MediaKind
           setKind(next)
-          updateMediaItem(item.id, { title: title.trim() || item.title, kind: next })
+          updateMediaItem(item.id, {
+            title: title.trim() || item.title,
+            kind: next,
+          })
           onChange()
         }}
         className="w-full sm:w-32"
@@ -168,5 +252,24 @@ function MediaRow({ item, index, total, onChange }: MediaRowProps) {
         Delete
       </Button>
     </li>
+  )
+}
+
+function GripIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      aria-hidden
+    >
+      <circle cx="5" cy="4" r="1.25" />
+      <circle cx="11" cy="4" r="1.25" />
+      <circle cx="5" cy="8" r="1.25" />
+      <circle cx="11" cy="8" r="1.25" />
+      <circle cx="5" cy="12" r="1.25" />
+      <circle cx="11" cy="12" r="1.25" />
+    </svg>
   )
 }

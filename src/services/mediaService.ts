@@ -52,3 +52,15 @@ export function moveMediaItem(id: string, direction: "up" | "down"): void {
   ;[next[index], next[swapWith]] = [next[swapWith], next[index]]
   saveMediaItems(next)
 }
+
+export function reorderMediaItem(draggedId: string, targetId: string): void {
+  const items = listMedia()
+  const fromIndex = items.findIndex(m => m.id === draggedId)
+  const toIndex = items.findIndex(m => m.id === targetId)
+  if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return
+
+  const next = [...items]
+  const [moved] = next.splice(fromIndex, 1)
+  next.splice(toIndex, 0, moved)
+  saveMediaItems(next)
+}
