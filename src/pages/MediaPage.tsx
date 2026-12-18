@@ -12,14 +12,17 @@ import {
   reorderMediaItem,
   updateMediaItem,
 } from "../services/mediaService"
-import type { MediaItem, MediaKind } from "../types/models"
+import type { MediaItem, MediaKind, MediaRating } from "../types/models"
 
 const DRAG_ID_MIME = "application/x-habit-media-id"
+
+const RATINGS: MediaRating[] = [0, 1, 2, 3, 4, 5]
 
 export function MediaPage() {
   const [items, setItems] = useState<MediaItem[]>(() => listMedia())
   const [newTitle, setNewTitle] = useState("")
   const [newKind, setNewKind] = useState<MediaKind>("film")
+  const [newRating, setNewRating] = useState<MediaRating>(0)
   const [dragOverId, setDragOverId] = useState<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
 
@@ -29,8 +32,9 @@ export function MediaPage() {
     e.preventDefault()
     const title = newTitle.trim()
     if (title === "") return
-    addMediaItem({ title, kind: newKind })
+    addMediaItem({ title, kind: newKind, rating: newRating })
     setNewTitle("")
+    setNewRating(0)
     refresh()
   }
 
@@ -66,7 +70,8 @@ export function MediaPage() {
       <header>
         <h1 className="text-2xl sm:text-3xl font-bold">Media</h1>
         <p className="text-sm text-zinc-400 mt-1">
-          Drag the handle to reorder, or use arrows. Saved locally.
+          One line per item — type badge top-left, rating top-right. Click badges
+          to edit.
         </p>
       </header>
 
@@ -83,7 +88,7 @@ export function MediaPage() {
             placeholder="Film or song name"
           />
         </div>
-        <div className="flex flex-col gap-1.5 w-full sm:w-36">
+        <div className="flex flex-col gap-1.5 w-full sm:w-28">
           <Label htmlFor="media-kind">Type</Label>
           <Select
             id="media-kind"
@@ -94,6 +99,22 @@ export function MediaPage() {
             <option value="song">Song</option>
           </Select>
         </div>
+        <div className="flex flex-col gap-1.5 w-full sm:w-28">
+          <Label htmlFor="media-rating">Rating</Label>
+          <Select
+            id="media-rating"
+            value={newRating}
+            onChange={e =>
+              setNewRating(Number(e.target.value) as MediaRating)
+            }
+          >
+            {RATINGS.map(r => (
+              <option key={r} value={r}>
+                ★ {r}
+              </option>
+            ))}
+          </Select>
+        </div>
         <Button type="submit" className="sm:mb-0.5 w-full sm:w-auto">
           Add
         </Button>
@@ -102,7 +123,7 @@ export function MediaPage() {
       {items.length === 0 ? (
         <p className="text-center text-zinc-500 py-12">List is empty.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-3">
           {items.map((item, index) => (
             <MediaRow
               key={item.id}
@@ -155,45 +176,60 @@ function MediaRow({
   onDragLeave,
 }: MediaRowProps) {
   const [title, setTitle] = useState(item.title)
-  const [kind, setKind] = useState(item.kind)
 
-  const persistField = () => {
-    if (title.trim() === "") return
-    updateMediaItem(item.id, { title: title.trim(), kind })
+  const persistTitle = () => {
+    const trimmed = title.trim()
+    if (trimmed === "") {
+      setTitle(item.title)
+      return
+    }
+    updateMediaItem(item.id, { title: trimmed })
+    onChange()
+  }
+
+  const toggleKind = () => {
+    const next: MediaKind = item.kind === "film" ? "song" : "film"
+    updateMediaItem(item.id, { kind: next })
+    onChange()
+  }
+
+  const cycleRating = () => {
+    const next = ((item.rating + 1) % 6) as MediaRating
+    updateMediaItem(item.id, { rating: next })
     onChange()
   }
 
   return (
     <li
       className={twMerge(
-        "rounded-xl bg-zinc-800 p-3 flex flex-col gap-3 sm:flex-row sm:items-center transition-shadow",
+        "flex items-center gap-2 transition-shadow",
         isDragging && "opacity-50",
-        isDragOver && "ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-900",
+        isDragOver && "rounded-xl ring-2 ring-violet-500 ring-offset-2 ring-offset-zinc-900",
       )}
       onDragOver={e => onDragOver(e, item.id)}
       onDrop={e => onDrop(e, item.id)}
       onDragLeave={() => onDragLeave(item.id)}
     >
-      <div className="flex items-center gap-2 sm:w-32 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         <button
           type="button"
           draggable
           onDragStart={e => onDragStart(e, item.id)}
           onDragEnd={onDragEnd}
-          className="touch-none cursor-grab active:cursor-grabbing rounded-lg px-2 py-3 text-zinc-500 hover:bg-zinc-700 hover:text-zinc-300"
+          className="touch-none cursor-grab active:cursor-grabbing rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300"
           aria-label="Drag to reorder"
           title="Drag to reorder"
         >
           <GripIcon />
         </button>
-        <span className="text-xs font-mono text-zinc-500 w-6 text-right">
+        <span className="text-[10px] font-mono text-zinc-600 w-4 text-center">
           {index + 1}
         </span>
-        <div className="flex gap-1 sm:hidden">
+        <div className="flex flex-col gap-0.5 sm:hidden">
           <Button
             type="button"
             variant="secondary"
-            className="px-2 text-xs"
+            className="px-1.5 py-0.5 text-[10px] min-h-0"
             disabled={index === 0}
             aria-label="Move up"
             onClick={() => {
@@ -206,7 +242,7 @@ function MediaRow({
           <Button
             type="button"
             variant="secondary"
-            className="px-2 text-xs"
+            className="px-1.5 py-0.5 text-[10px] min-h-0"
             disabled={index === total - 1}
             aria-label="Move down"
             onClick={() => {
@@ -218,32 +254,22 @@ function MediaRow({
           </Button>
         </div>
       </div>
-      <Field
-        value={title}
-        onChange={e => setTitle(e.target.value)}
-        onBlur={persistField}
-        className="flex-1 min-w-0"
-      />
-      <Select
-        value={kind}
-        onChange={e => {
-          const next = e.target.value as MediaKind
-          setKind(next)
-          updateMediaItem(item.id, {
-            title: title.trim() || item.title,
-            kind: next,
-          })
-          onChange()
-        }}
-        className="w-full sm:w-32"
-      >
-        <option value="film">Film</option>
-        <option value="song">Song</option>
-      </Select>
+
+      <div className="relative flex-1 min-w-0 pt-3">
+        <KindBadge kind={item.kind} onClick={toggleKind} />
+        <RatingBadge rating={item.rating} onClick={cycleRating} />
+        <Field
+          value={title}
+          onChange={e => setTitle(e.target.value)}
+          onBlur={persistTitle}
+          className="border-zinc-700 bg-zinc-800 pr-12 pl-14 py-2.5 text-sm"
+        />
+      </div>
+
       <Button
         type="button"
         variant="ghost-destructive"
-        className="text-sm self-end sm:self-auto"
+        className="text-xs shrink-0 px-2"
         onClick={() => {
           deleteMediaItem(item.id)
           onChange()
@@ -252,6 +278,53 @@ function MediaRow({
         Delete
       </Button>
     </li>
+  )
+}
+
+function KindBadge({
+  kind,
+  onClick,
+}: {
+  kind: MediaKind
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={twMerge(
+        "absolute left-2 top-0 z-10 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide shadow-md ring-1 ring-black/20",
+        kind === "film"
+          ? "bg-sky-600 text-white hover:bg-sky-500"
+          : "bg-emerald-600 text-white hover:bg-emerald-500",
+      )}
+      title="Click to switch film / song"
+    >
+      {kind === "film" ? "Film" : "Song"}
+    </button>
+  )
+}
+
+function RatingBadge({
+  rating,
+  onClick,
+}: {
+  rating: MediaRating
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="absolute right-2 top-0 z-10 flex min-w-[2rem] items-center justify-center gap-0.5 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-amber-950 shadow-md ring-1 ring-amber-600/40 hover:bg-amber-300"
+      title="Click to change rating (0–5)"
+      aria-label={`Rating ${rating} out of 5`}
+    >
+      <span className="leading-none" aria-hidden>
+        ★
+      </span>
+      <span>{rating}</span>
+    </button>
   )
 }
 
