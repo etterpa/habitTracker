@@ -14,8 +14,11 @@ export type Badge = {
 
 export type MediaKind = "film" | "song"
 
+export type MediaRating = 0 | 1 | 2 | 3 | 4 | 5
+
 export type MediaItem = {
   id: string
   title: string
   kind: MediaKind
+  rating: MediaRating
 }
