@@ -4,6 +4,19 @@ import { getApiBase } from "../services/apiClient"
 
 type ApiStatus = "checking" | "ok" | "unreachable"
 
+function apiUnreachableCopy(): string {
+  const host = typeof window !== "undefined" ? window.location.hostname : ""
+  if (host === "pellegri.no" || host.endsWith(".pellegri.no")) {
+    return (
+      "The API is not reachable at this domain yet. pellegri.no is still serving static files from S3/CloudFront for /api/* (you get HTML instead of JSON). " +
+      "Run the Node app on your server (npm run build && npm run start) and route /api/* — or all traffic — to it. See deploy/DEPLOY-PELLEGRI.md in the repo."
+    )
+  }
+  return (
+    "Cannot reach the API. Run npm run dev (Vite + API) locally, or point /api/* to the Node server in production — static hosting alone cannot sign you in or save data."
+  )
+}
+
 function flashMessage(flash: AuthFlashPayload): string {
   const { event, nickname, syncOk } = flash
   if (!syncOk) {
@@ -38,11 +51,18 @@ export function AuthNotice() {
           credentials: "include",
         })
         if (cancelled) return
-        if (!res.ok) {
+        const text = await res.text()
+        if (!res.ok || text.trimStart().startsWith("<")) {
           setApiStatus("unreachable")
           return
         }
-        const body = (await res.json()) as { ok?: boolean; database?: boolean }
+        let body: { ok?: boolean; database?: boolean }
+        try {
+          body = JSON.parse(text) as { ok?: boolean; database?: boolean }
+        } catch {
+          setApiStatus("unreachable")
+          return
+        }
         setApiStatus(body.ok && body.database !== false ? "ok" : "unreachable")
       } catch {
         if (!cancelled) setApiStatus("unreachable")
@@ -72,7 +92,7 @@ export function AuthNotice() {
       <p className="leading-snug">
         {showFlash
           ? flashMessage(flash!)
-          : "Cannot reach the API. Run npm run dev (Vite + API) locally, or point pellegri.no /api/* to the Node server — static hosting alone cannot sign you in or save data."}
+          : apiUnreachableCopy()}
       </p>
       {showFlash ? (
         <button

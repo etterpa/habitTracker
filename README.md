@@ -21,18 +21,19 @@ npm run dev            # Vite + API (proxy /api → :3001)
 
 ### Production (e.g. pellegri.no)
 
-The browser calls `/api/*` on the **same host** as the app. Static hosting only (S3/CloudFront without an API origin) returns **404** or **HTML** for those routes — sign-in will not work until the API is reachable at `https://pellegri.no/api/...`.
+The browser calls `/api/*` on the **same host** as the app (unless you set `VITE_API_URL` for a separate API host). **Uploading `dist/` to S3 alone is not enough** — CloudFront currently returns the SPA `index.html` for `/api/health`, which triggers the in-app “Cannot reach the API” banner.
+
+**Full steps (S3 vs single server vs split API):** [`deploy/DEPLOY-PELLEGRI.md`](deploy/DEPLOY-PELLEGRI.md)
 
 ```bash
 npm ci
 npm run build
 cp deploy/pellegri.no.env.example .env   # adjust paths
 npm run start
+npm run verify:api -- https://pellegri.no   # must print OK, not HTML
 ```
 
 Put nginx (see `deploy/nginx-pellegri.no.example`) or CloudFront in front so **all** traffic or at least `/api/*` reaches this Node process.
-
-If the UI stays on S3, add a CloudFront behavior for `/api/*` to your API origin — do not serve the SPA for `/api` paths.
 
 ## 🚀 Key Changes and Architecture Update
 

@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "start": "NODE_ENV=production tsx server/index.ts",
-    "start:api": "tsx server/index.ts"
+    "start:api": "tsx server/index.ts",
+    "verify:api": "node scripts/verify-api.mjs"
   },
   "dependencies": {
     "@rolldown/plugin-babel": "^0.3.1",

@@ -1,0 +1,19 @@
+[Unit]
+Description=Life Tracker (static + API)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/habit-tracker
+EnvironmentFile=/opt/habit-tracker/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npm run start
+Restart=on-failure
+RestartSec=5
+
+# Run as a dedicated user, not root
+User=habit-tracker
+Group=habit-tracker
+
+[Install]
+WantedBy=multi-user.target
