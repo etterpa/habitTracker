@@ -36,15 +36,15 @@ export type AuthUser = {
 
 export const api = {
   me: () => request<{ user: AuthUser }>("/api/auth/me"),
-  requestCode: (email: string, nickname: string) =>
-    request<{ ok: true }>("/api/auth/request-code", {
+  register: (email: string, nickname: string, password: string) =>
+    request<{ user: AuthUser }>("/api/auth/register", {
       method: "POST",
-      body: JSON.stringify({ email, nickname }),
+      body: JSON.stringify({ email, nickname, password }),
     }),
-  verify: (email: string, code: string) =>
-    request<{ user: AuthUser }>("/api/auth/verify", {
+  login: (email: string, password: string) =>
+    request<{ user: AuthUser }>("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, code }),
+      body: JSON.stringify({ email, password }),
     }),
   logout: () =>
     request<{ ok: true }>("/api/auth/logout", { method: "POST" }),

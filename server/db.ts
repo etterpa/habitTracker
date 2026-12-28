@@ -17,6 +17,7 @@ db.exec(`
     id TEXT PRIMARY KEY,
     email TEXT NOT NULL UNIQUE COLLATE NOCASE,
     nickname TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL
   );
 
@@ -31,19 +32,18 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 
-  CREATE TABLE IF NOT EXISTS verification_codes (
-    email TEXT NOT NULL COLLATE NOCASE,
-    code TEXT NOT NULL,
-    nickname TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_verification_email ON verification_codes(email);
-
   CREATE TABLE IF NOT EXISTS user_app_data (
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     payload TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
 `)
+
+type TableColumn = { name: string }
+
+const userColumns = db.prepare("PRAGMA table_info(users)").all() as TableColumn[]
+if (!userColumns.some(column => column.name === "password_hash")) {
+  db.exec(`ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''`)
+}
+
+db.exec(`DROP TABLE IF EXISTS verification_codes`)

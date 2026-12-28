@@ -17,8 +17,8 @@ import { ALL_APP_STORAGE_KEYS } from "../services/storageKeys"
 type AuthContextValue = {
   user: AuthUser | null
   isLoading: boolean
-  requestLoginCode: (email: string, nickname: string) => Promise<void>
-  verifyLoginCode: (email: string, code: string) => Promise<void>
+  login: (email: string, password: string) => Promise<void>
+  register: (email: string, nickname: string, password: string) => Promise<void>
   logout: (options?: { clearBrowserData?: boolean }) => Promise<void>
 }
 
@@ -27,6 +27,13 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+
+  const completeSignIn = useCallback(async (signedIn: AuthUser) => {
+    setUser(signedIn)
+    setRemoteSyncEnabled(true)
+    await pullRemoteAndMerge()
+    window.location.reload()
+  }, [])
 
   const bootstrap = useCallback(async () => {
     try {
@@ -46,17 +53,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void bootstrap()
   }, [bootstrap])
 
-  const requestLoginCode = useCallback(async (email: string, nickname: string) => {
-    await api.requestCode(email.trim(), nickname.trim())
-  }, [])
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const { user: signedIn } = await api.login(email.trim(), password)
+      await completeSignIn(signedIn)
+    },
+    [completeSignIn],
+  )
 
-  const verifyLoginCode = useCallback(async (email: string, code: string) => {
-    const { user: verified } = await api.verify(email.trim(), code.trim())
-    setUser(verified)
-    setRemoteSyncEnabled(true)
-    await pullRemoteAndMerge()
-    window.location.reload()
-  }, [])
+  const register = useCallback(
+    async (email: string, nickname: string, password: string) => {
+      const { user: signedIn } = await api.register(
+        email.trim(),
+        nickname.trim(),
+        password,
+      )
+      await completeSignIn(signedIn)
+    },
+    [completeSignIn],
+  )
 
   const logout = useCallback(async (options?: { clearBrowserData?: boolean }) => {
     try {
@@ -78,11 +93,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       isLoading,
-      requestLoginCode,
-      verifyLoginCode,
+      login,
+      register,
       logout,
     }),
-    [user, isLoading, requestLoginCode, verifyLoginCode, logout],
+    [user, isLoading, login, register, logout],
   )
 
   if (isLoading) {
