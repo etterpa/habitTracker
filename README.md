@@ -25,11 +25,22 @@ npm run dev            # Vite + API (proxy /api → :3001)
 
 Without SMTP, verification codes are printed in the **API terminal** (`[auth] ... code: 12345678`).
 
-### Production notes
+### Production (e.g. pellegri.no)
 
-- Set `CLIENT_ORIGIN` to your web app URL and configure SMTP.
-- Build the client with `VITE_API_URL` pointing at your API if it is not served from the same host as `/api`.
-- Run the API with `npm run start:api`.
+The browser calls `/api/*` on the **same host** as the app. Static hosting only (S3/CloudFront without an API origin) returns **404** or **HTML** for those routes — sign-in will not work until the API is reachable at `https://pellegri.no/api/...`.
+
+Recommended on the server that runs your mail (Postfix):
+
+```bash
+npm ci
+npm run build
+cp deploy/pellegri.no.env.example .env   # adjust paths
+npm run start
+```
+
+Put nginx (see `deploy/nginx-pellegri.no.example`) or CloudFront in front so **all** traffic or at least `/api/*` reaches this Node process. Copy `deploy/pellegri.no.env.example` for `SMTP_TRANSPORT=sendmail` or `SMTP_HOST=127.0.0.1`.
+
+If the UI stays on S3, add a CloudFront behavior for `/api/*` to your API origin — do not serve the SPA for `/api` paths.
 
 ## 🚀 Key Changes and Architecture Update
 
