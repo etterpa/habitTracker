@@ -1,6 +1,9 @@
 import cookieParser from "cookie-parser"
 import cors from "cors"
 import express from "express"
+import { existsSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import {
   SESSION_COOKIE,
   consumeVerificationCode,
@@ -15,13 +18,36 @@ import {
 import { db } from "./db.js"
 import { sendVerificationEmail } from "./email.js"
 
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const distDir = join(__dirname, "..", "dist")
+const distAvailable = existsSync(join(distDir, "index.html"))
+
 const app = express()
 const port = Number(process.env.PORT ?? 3001)
-const clientOrigin = process.env.CLIENT_ORIGIN ?? "http://localhost:5173"
+const publicUrl =
+  process.env.PUBLIC_URL?.replace(/\/$/, "") ??
+  process.env.CLIENT_ORIGIN?.replace(/\/$/, "") ??
+  "http://localhost:5173"
+
+if (process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1)
+}
 
 app.use(
   cors({
-    origin: clientOrigin,
+    origin(origin, callback) {
+      if (!origin) {
+        callback(null, true)
+        return
+      }
+      const allowed = new Set([publicUrl, process.env.CLIENT_ORIGIN?.replace(/\/$/, "")])
+      allowed.delete(undefined as unknown as string)
+      if (allowed.has(origin)) {
+        callback(null, true)
+        return
+      }
+      callback(null, false)
+    },
     credentials: true,
   }),
 )
@@ -42,6 +68,19 @@ function requireUser(
     return null
   }
   return user
+}
+
+function sessionCookieOptions(expiresAt: Date) {
+  const options: express.CookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    expires: expiresAt,
+    path: "/",
+  }
+  const domain = process.env.COOKIE_DOMAIN?.trim()
+  if (domain) options.domain = domain
+  return options
 }
 
 app.get("/api/health", (_req, res) => {
@@ -81,7 +120,12 @@ app.post("/api/auth/request-code", async (req, res) => {
     await sendVerificationEmail(email, code, nickname)
   } catch (error) {
     console.error("Failed to send verification email:", error)
-    res.status(503).json({ error: "Could not send verification email. Try again later." })
+    res.status(503).json({
+      error:
+        error instanceof Error
+          ? error.message
+          : "Could not send verification email. Try again later.",
+    })
     return
   }
 
@@ -108,20 +152,17 @@ app.post("/api/auth/verify", (req, res) => {
   const user = upsertUser(email, pending.nickname)
   const { token, expiresAt } = createSession(user.id)
 
-  res.cookie(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    expires: expiresAt,
-    path: "/",
-  })
+  res.cookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt))
 
   res.json({ user: { email: user.email, nickname: user.nickname } })
 })
 
 app.post("/api/auth/logout", (req, res) => {
   revokeSession(readSessionCookie(req))
-  res.clearCookie(SESSION_COOKIE, { path: "/" })
+  res.clearCookie(SESSION_COOKIE, {
+    path: "/",
+    domain: process.env.COOKIE_DOMAIN?.trim(),
+  })
   res.json({ ok: true })
 })
 
@@ -166,6 +207,24 @@ app.put("/api/data", (req, res) => {
   res.json({ ok: true, updatedAt })
 })
 
+const serveStatic =
+  process.env.SERVE_STATIC !== "false" && distAvailable
+
+if (serveStatic) {
+  app.use(express.static(distDir, { index: false }))
+  app.get(/^(?!\/api\/).*/, (_req, res) => {
+    res.sendFile(join(distDir, "index.html"))
+  })
+}
+
 app.listen(port, () => {
-  console.info(`API listening on http://localhost:${port}`)
+  console.info(`Listening on http://localhost:${port}`)
+  if (serveStatic) {
+    console.info(`Serving web app from ${distDir}`)
+  } else if (process.env.NODE_ENV === "production") {
+    console.warn(
+      "dist/ not found — API only. Run npm run build or set SERVE_STATIC=false if intentional.",
+    )
+  }
+  console.info(`Public URL (CORS): ${publicUrl}`)
 })

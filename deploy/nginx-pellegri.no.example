@@ -1,0 +1,24 @@
+# Terminate TLS on the host that runs Postfix + the Life Tracker API.
+# Option A — single Node app serves both UI and /api (recommended).
+
+server {
+    listen 443 ssl http2;
+    server_name pellegri.no;
+
+    # ssl_certificate ...;
+    # ssl_certificate_key ...;
+
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+# Option B — keep static files on S3/CloudFront but route /api to your server:
+# In CloudFront, add an origin (this nginx host) and a behavior:
+#   Path pattern: /api/*
+#   Origin: habit-tracker-api
+# Do NOT upload a SPA fallback for /api/* on S3 (that causes 404/HTML responses today).
