@@ -1,21 +1,39 @@
-const API_BASE =
-  import.meta.env.VITE_API_URL ??
-  (import.meta.env.DEV ? "" : "")
+export function getApiBase(): string {
+  return import.meta.env.VITE_API_URL ?? ""
+}
+
+const API_BASE = getApiBase()
+
+function apiConnectionError(): Error {
+  return new Error(
+    "Cannot reach the API. Run npm run dev (web + API) locally, or ensure /api is routed to the Node server in production.",
+  )
+}
 
 async function request<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-  })
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(init?.headers ?? {}),
+      },
+    })
+  } catch {
+    throw apiConnectionError()
+  }
+
+  const contentType = res.headers.get("content-type") ?? ""
 
   if (!res.ok) {
+    if (contentType.includes("text/html")) {
+      throw apiConnectionError()
+    }
     let message = res.statusText
     try {
       const body = (await res.json()) as { error?: string }
@@ -24,6 +42,10 @@ async function request<T>(
       // ignore
     }
     throw new Error(message)
+  }
+
+  if (!contentType.includes("application/json")) {
+    throw apiConnectionError()
   }
 
   return (await res.json()) as T
