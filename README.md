@@ -5,11 +5,7 @@ original youtbe video https://www.youtube.com/watch?v=9aTRnV6g0eQ
 
 ## Sign-in and cross-device sync
 
-Signed-in users store habits, stories, badges, and media in a **SQLite database** on the API server. Authentication is passwordless:
-
-1. Enter **email** and **nickname**, then request a code.
-2. Check email for an **8-digit verification code** (valid 15 minutes).
-3. After verification, an **httpOnly session cookie** keeps you signed in on that browser for **30 days**.
+Signed-in users store habits, stories, badges, and media in a **SQLite database** on the API server. Create an account with **email**, **nickname**, and **password** (only a salted **scrypt hash** is stored). Sign in with email and password; an **httpOnly session cookie** keeps you signed in on that browser for **30 days**.
 
 While signed in, local changes sync to the server automatically. Opening the app on another device with the same account loads the merged data after you sign in there.
 
@@ -18,18 +14,14 @@ While signed in, local changes sync to the server automatically. Opening the app
 ### Run locally
 
 ```bash
-cp .env.example .env   # optional SMTP settings
+cp .env.example .env
 npm install
 npm run dev            # Vite + API (proxy /api → :3001)
 ```
 
-Without SMTP, verification codes are printed in the **API terminal** (`[auth] ... code: 12345678`).
-
 ### Production (e.g. pellegri.no)
 
 The browser calls `/api/*` on the **same host** as the app. Static hosting only (S3/CloudFront without an API origin) returns **404** or **HTML** for those routes — sign-in will not work until the API is reachable at `https://pellegri.no/api/...`.
-
-Recommended on the server that runs your mail (Postfix):
 
 ```bash
 npm ci
@@ -38,7 +30,7 @@ cp deploy/pellegri.no.env.example .env   # adjust paths
 npm run start
 ```
 
-Put nginx (see `deploy/nginx-pellegri.no.example`) or CloudFront in front so **all** traffic or at least `/api/*` reaches this Node process. Copy `deploy/pellegri.no.env.example` for `SMTP_TRANSPORT=sendmail` or `SMTP_HOST=127.0.0.1`.
+Put nginx (see `deploy/nginx-pellegri.no.example`) or CloudFront in front so **all** traffic or at least `/api/*` reaches this Node process.
 
 If the UI stays on S3, add a CloudFront behavior for `/api/*` to your API origin — do not serve the SPA for `/api` paths.
 

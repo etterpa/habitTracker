@@ -3,16 +3,15 @@ import { useAuth } from "../context/AuthProvider"
 import { Button } from "./Button"
 import { Field, Label } from "./Field"
 
-type Step = "credentials" | "code"
+type Mode = "login" | "register"
 
 export function AuthPanel() {
-  const { user, isLoading, requestLoginCode, verifyLoginCode, logout } =
-    useAuth()
+  const { user, isLoading, login, register, logout } = useAuth()
   const [open, setOpen] = useState(false)
-  const [step, setStep] = useState<Step>("credentials")
+  const [mode, setMode] = useState<Mode>("login")
   const [email, setEmail] = useState("")
   const [nickname, setNickname] = useState("")
-  const [code, setCode] = useState("")
+  const [password, setPassword] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const formId = useId()
@@ -54,42 +53,74 @@ export function AuthPanel() {
           role="dialog"
           aria-labelledby={`${formId}-title`}
         >
-          <h2 id={`${formId}-title`} className="text-sm font-semibold mb-3">
-            Sign in with email
-          </h2>
-          <p className="text-xs text-zinc-500 mb-4">
-            We email you an 8-digit code. Stay signed in on this device for 30
-            days.
-          </p>
-
-          {step === "credentials" ? (
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={e => {
-                e.preventDefault()
+          <div className="flex gap-2 mb-4">
+            <button
+              type="button"
+              className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium ${
+                mode === "login"
+                  ? "bg-violet-600 text-white"
+                  : "bg-zinc-800 text-zinc-400"
+              }`}
+              onClick={() => {
+                setMode("login")
                 setError(null)
-                setPending(true)
-                void requestLoginCode(email, nickname)
-                  .then(() => setStep("code"))
-                  .catch(err =>
-                    setError(
-                      err instanceof Error ? err.message : "Could not send code",
-                    ),
-                  )
-                  .finally(() => setPending(false))
               }}
             >
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`${formId}-email`}>Email</Label>
-                <Field
-                  id={`${formId}-email`}
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                />
-              </div>
+              Sign in
+            </button>
+            <button
+              type="button"
+              className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium ${
+                mode === "register"
+                  ? "bg-violet-600 text-white"
+                  : "bg-zinc-800 text-zinc-400"
+              }`}
+              onClick={() => {
+                setMode("register")
+                setError(null)
+              }}
+            >
+              Create account
+            </button>
+          </div>
+
+          <h2 id={`${formId}-title`} className="text-sm font-semibold mb-1">
+            {mode === "login" ? "Welcome back" : "Create your account"}
+          </h2>
+          <p className="text-xs text-zinc-500 mb-4">
+            Stay signed in on this device for 30 days. Passwords are stored
+            encrypted on the server.
+          </p>
+
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={e => {
+              e.preventDefault()
+              setError(null)
+              setPending(true)
+              const action =
+                mode === "login"
+                  ? login(email, password)
+                  : register(email, nickname, password)
+              void action
+                .catch(err =>
+                  setError(err instanceof Error ? err.message : "Request failed"),
+                )
+                .finally(() => setPending(false))
+            }}
+          >
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${formId}-email`}>Email</Label>
+              <Field
+                id={`${formId}-email`}
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+              />
+            </div>
+            {mode === "register" ? (
               <div className="flex flex-col gap-1">
                 <Label htmlFor={`${formId}-nickname`}>Nickname</Label>
                 <Field
@@ -101,67 +132,34 @@ export function AuthPanel() {
                   onChange={e => setNickname(e.target.value)}
                 />
               </div>
-              {error ? (
-                <p className="text-xs text-red-400" role="alert">
-                  {error}
-                </p>
-              ) : null}
-              <Button type="submit" disabled={pending}>
-                {pending ? "Sending…" : "Send verification code"}
-              </Button>
-            </form>
-          ) : (
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={e => {
-                e.preventDefault()
-                setError(null)
-                setPending(true)
-                void verifyLoginCode(email, code)
-                  .catch(err =>
-                    setError(
-                      err instanceof Error ? err.message : "Verification failed",
-                    ),
-                  )
-                  .finally(() => setPending(false))
-              }}
-            >
-              <p className="text-xs text-zinc-400">
-                Code sent to <span className="text-zinc-200">{email}</span>
+            ) : null}
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${formId}-password`}>Password</Label>
+              <Field
+                id={`${formId}-password`}
+                type="password"
+                autoComplete={
+                  mode === "login" ? "current-password" : "new-password"
+                }
+                required
+                minLength={8}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+              />
+            </div>
+            {error ? (
+              <p className="text-xs text-red-400" role="alert">
+                {error}
               </p>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`${formId}-code`}>8-digit code</Label>
-                <Field
-                  id={`${formId}-code`}
-                  inputMode="numeric"
-                  pattern="\d{8}"
-                  maxLength={8}
-                  required
-                  value={code}
-                  onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                />
-              </div>
-              {error ? (
-                <p className="text-xs text-red-400" role="alert">
-                  {error}
-                </p>
-              ) : null}
-              <Button type="submit" disabled={pending || code.length !== 8}>
-                {pending ? "Verifying…" : "Verify & sign in"}
-              </Button>
-              <button
-                type="button"
-                className="text-xs text-zinc-500 hover:text-zinc-300 text-left"
-                onClick={() => {
-                  setStep("credentials")
-                  setCode("")
-                  setError(null)
-                }}
-              >
-                Use a different email
-              </button>
-            </form>
-          )}
+            ) : null}
+            <Button type="submit" disabled={pending}>
+              {pending
+                ? "Please wait…"
+                : mode === "login"
+                  ? "Sign in"
+                  : "Create account"}
+            </Button>
+          </form>
         </div>
       ) : null}
     </div>

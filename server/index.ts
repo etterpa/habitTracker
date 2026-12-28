@@ -6,17 +6,16 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
   SESSION_COOKIE,
-  consumeVerificationCode,
+  authenticateUser,
   createSession,
-  createVerificationCode,
+  getUserByEmail,
   getUserBySessionToken,
   normalizeEmail,
+  registerUser,
   revokeSession,
-  storeVerificationCode,
-  upsertUser,
 } from "./auth.js"
 import { db } from "./db.js"
-import { sendVerificationEmail } from "./email.js"
+import { MIN_PASSWORD_LENGTH } from "./password.js"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const distDir = join(__dirname, "..", "dist")
@@ -83,6 +82,34 @@ function sessionCookieOptions(expiresAt: Date) {
   return options
 }
 
+function issueAuthSession(
+  res: express.Response,
+  user: { email: string; nickname: string },
+  userId: string,
+) {
+  const { token, expiresAt } = createSession(userId)
+  res.cookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt))
+  res.json({ user: { email: user.email, nickname: user.nickname } })
+}
+
+function readPassword(body: unknown): string {
+  return typeof body === "object" &&
+    body != null &&
+    "password" in body &&
+    typeof (body as { password: unknown }).password === "string"
+    ? (body as { password: string }).password
+    : ""
+}
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function validatePassword(password: string): string | null {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+  }
+  return null
+}
+
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true })
 })
@@ -96,15 +123,15 @@ app.get("/api/auth/me", (req, res) => {
   res.json({ user: { email: user.email, nickname: user.nickname } })
 })
 
-app.post("/api/auth/request-code", async (req, res) => {
-  const emailRaw = typeof req.body.email === "string" ? req.body.email : ""
-  const nicknameRaw =
-    typeof req.body.nickname === "string" ? req.body.nickname : ""
+app.post("/api/auth/register", (req, res) => {
+  const email = normalizeEmail(
+    typeof req.body.email === "string" ? req.body.email : "",
+  )
+  const nickname =
+    typeof req.body.nickname === "string" ? req.body.nickname.trim() : ""
+  const password = readPassword(req.body)
 
-  const email = normalizeEmail(emailRaw)
-  const nickname = nicknameRaw.trim()
-
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!emailPattern.test(email)) {
     res.status(400).json({ error: "Enter a valid email address." })
     return
   }
@@ -112,49 +139,38 @@ app.post("/api/auth/request-code", async (req, res) => {
     res.status(400).json({ error: "Choose a nickname (at least 2 characters)." })
     return
   }
-
-  const code = createVerificationCode()
-  storeVerificationCode(email, nickname, code)
-
-  try {
-    await sendVerificationEmail(email, code, nickname)
-  } catch (error) {
-    console.error("Failed to send verification email:", error)
-    res.status(503).json({
-      error:
-        error instanceof Error
-          ? error.message
-          : "Could not send verification email. Try again later.",
-    })
+  const passwordError = validatePassword(password)
+  if (passwordError) {
+    res.status(400).json({ error: passwordError })
+    return
+  }
+  if (getUserByEmail(email)) {
+    res.status(409).json({ error: "An account with this email already exists." })
     return
   }
 
-  res.json({ ok: true })
+  const user = registerUser(email, nickname, password)
+  issueAuthSession(res, user, user.id)
 })
 
-app.post("/api/auth/verify", (req, res) => {
+app.post("/api/auth/login", (req, res) => {
   const email = normalizeEmail(
     typeof req.body.email === "string" ? req.body.email : "",
   )
-  const code = typeof req.body.code === "string" ? req.body.code.trim() : ""
+  const password = readPassword(req.body)
 
-  if (!email || !/^\d{8}$/.test(code)) {
-    res.status(400).json({ error: "Enter your email and the 8-digit code." })
+  if (!emailPattern.test(email) || !password) {
+    res.status(400).json({ error: "Enter your email and password." })
     return
   }
 
-  const pending = consumeVerificationCode(email, code)
-  if (!pending) {
-    res.status(401).json({ error: "Invalid or expired code." })
+  const user = authenticateUser(email, password)
+  if (!user) {
+    res.status(401).json({ error: "Invalid email or password." })
     return
   }
 
-  const user = upsertUser(email, pending.nickname)
-  const { token, expiresAt } = createSession(user.id)
-
-  res.cookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt))
-
-  res.json({ user: { email: user.email, nickname: user.nickname } })
+  issueAuthSession(res, user, user.id)
 })
 
 app.post("/api/auth/logout", (req, res) => {

@@ -1,8 +1,8 @@
-import { createHash, randomBytes, randomInt } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { db } from "./db.js"
+import { hashPassword, verifyPassword } from "./password.js"
 
 const SESSION_DAYS = 30
-const CODE_TTL_MS = 15 * 60 * 1000
 
 export type UserRow = {
   id: string
@@ -14,76 +14,42 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase()
 }
 
-export function createVerificationCode(): string {
-  return String(randomInt(10_000_000, 100_000_000))
-}
-
-export function storeVerificationCode(
-  email: string,
-  nickname: string,
-  code: string,
-): void {
-  const now = new Date()
-  const expiresAt = new Date(now.getTime() + CODE_TTL_MS).toISOString()
-
-  db.prepare("DELETE FROM verification_codes WHERE email = ?").run(email)
-  db.prepare(
-    `INSERT INTO verification_codes (email, code, nickname, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(email, code, nickname.trim(), expiresAt, now.toISOString())
-}
-
-export function consumeVerificationCode(
-  email: string,
-  code: string,
-): { nickname: string } | null {
+export function getUserByEmail(email: string): (UserRow & { password_hash: string }) | null {
   const row = db
     .prepare(
-      `SELECT code, nickname, expires_at FROM verification_codes WHERE email = ?`,
+      `SELECT id, email, nickname, password_hash FROM users WHERE email = ?`,
     )
-    .get(email) as
-    | { code: string; nickname: string; expires_at: string }
-    | undefined
+    .get(email) as (UserRow & { password_hash: string }) | undefined
 
-  if (!row || row.code !== code) return null
-  if (new Date(row.expires_at).getTime() < Date.now()) {
-    db.prepare("DELETE FROM verification_codes WHERE email = ?").run(email)
-    return null
-  }
-
-  db.prepare("DELETE FROM verification_codes WHERE email = ?").run(email)
-  return { nickname: row.nickname }
+  return row ?? null
 }
 
-export function upsertUser(email: string, nickname: string): UserRow {
-  const existing = db
-    .prepare(`SELECT id, email, nickname FROM users WHERE email = ?`)
-    .get(email) as UserRow | undefined
-
+export function registerUser(
+  email: string,
+  nickname: string,
+  password: string,
+): UserRow {
   const trimmedNickname = nickname.trim().slice(0, 64)
-
-  if (existing) {
-    if (trimmedNickname && trimmedNickname !== existing.nickname) {
-      db.prepare(`UPDATE users SET nickname = ? WHERE id = ?`).run(
-        trimmedNickname,
-        existing.id,
-      )
-      return { ...existing, nickname: trimmedNickname }
-    }
-    return existing
-  }
-
+  const password_hash = hashPassword(password)
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
-  db.prepare(
-    `INSERT INTO users (id, email, nickname, created_at) VALUES (?, ?, ?, ?)`,
-  ).run(id, email, trimmedNickname || email.split("@")[0], createdAt)
 
-  return {
-    id,
-    email,
-    nickname: trimmedNickname || email.split("@")[0],
-  }
+  db.prepare(
+    `INSERT INTO users (id, email, nickname, password_hash, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  ).run(id, email, trimmedNickname, password_hash, createdAt)
+
+  return { id, email, nickname: trimmedNickname }
+}
+
+export function authenticateUser(
+  email: string,
+  password: string,
+): UserRow | null {
+  const row = getUserByEmail(email)
+  if (!row || !row.password_hash) return null
+  if (!verifyPassword(password, row.password_hash)) return null
+  return { id: row.id, email: row.email, nickname: row.nickname }
 }
 
 function hashToken(token: string): string {
