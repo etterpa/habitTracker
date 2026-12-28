@@ -13,9 +13,13 @@ export function TopNav() {
   return (
     <nav className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-900/95 backdrop-blur supports-[backdrop-filter]:bg-zinc-900/80">
       <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <span className="text-lg font-bold tracking-tight shrink-0">
+        <NavLink
+          to="/"
+          end
+          className="text-lg font-bold tracking-tight shrink-0 text-zinc-100 hover:text-violet-300 transition-colors"
+        >
           Life Tracker
-        </span>
+        </NavLink>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 min-w-0">
         <div className="flex gap-1 overflow-x-auto pb-0.5 sm:pb-0 -mx-1 px-1 snap-x snap-mandatory">
           {links.map(link => (
