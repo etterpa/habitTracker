@@ -3,3 +3,6 @@ dist
 server/data
 .env
 .idea
+amplify_outputs.json
+customHttp.yml
+.amplify

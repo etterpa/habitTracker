@@ -8,8 +8,7 @@ function apiUnreachableCopy(): string {
   const host = typeof window !== "undefined" ? window.location.hostname : ""
   if (host === "pellegri.no" || host.endsWith(".pellegri.no")) {
     return (
-      "The API is not reachable at this domain yet. pellegri.no is still serving static files from S3/CloudFront for /api/* (you get HTML instead of JSON). " +
-      "Run the Node app on your server (npm run build && npm run start) and route /api/* — or all traffic — to it. See deploy/DEPLOY-PELLEGRI.md in the repo."
+      "The API is not reachable yet. Deploy the Amplify Gen 2 backend from this repo (amplify.yml: Lambda + DynamoDB) so /api/* is rewritten to the function — not static HTML. See deploy/AMPLIFY.md."
     )
   }
   return (
