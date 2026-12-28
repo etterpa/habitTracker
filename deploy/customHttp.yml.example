@@ -1,0 +1,10 @@
+# Copy to repository root as customHttp.yml (Amplify reads it on deploy).
+# Replace REPLACE_WITH_YOUR_API_HOST with the public HTTPS origin of your Node server
+# (nginx → http://127.0.0.1:3001 where SERVE_STATIC=false).
+#
+# Example target: https://api.pellegri.no  OR  https://12.34.56.78 if TLS is on that host
+
+redirects:
+  - source: "/api/<*>"
+    target: "https://REPLACE_WITH_YOUR_API_HOST/api/<*>"
+    status: "200"
