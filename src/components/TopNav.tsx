@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom"
 import { twMerge } from "tailwind-merge"
+import { AuthPanel } from "./AuthPanel"
 
 const links = [
   { to: "/", label: "Home", end: true },
@@ -15,6 +16,7 @@ export function TopNav() {
         <span className="text-lg font-bold tracking-tight shrink-0">
           Life Tracker
         </span>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 min-w-0">
         <div className="flex gap-1 overflow-x-auto pb-0.5 sm:pb-0 -mx-1 px-1 snap-x snap-mandatory">
           {links.map(link => (
             <NavLink
@@ -33,6 +35,8 @@ export function TopNav() {
               {link.label}
             </NavLink>
           ))}
+        </div>
+        <AuthPanel />
         </div>
       </div>
     </nav>

@@ -1,7 +1,7 @@
 import type { Story } from "../types/models"
 import { readJson, writeJson } from "./jsonStorage"
 
-const STORAGE_KEY = "habit-tracker-stories"
+import { STORIES_STORAGE_KEY as STORAGE_KEY } from "./storageKeys"
 
 export function listStories(): Story[] {
   const stories = readJson<Story[]>(STORAGE_KEY, [])
