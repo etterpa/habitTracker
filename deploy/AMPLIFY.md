@@ -7,6 +7,10 @@ Browser → Amplify Hosting (dist/)
 
 Local development still uses **SQLite** (`npm run dev`). Amplify production uses **DynamoDB** (managed, persistent).
 
+## Build note
+
+Amplify uses `npm install` (not `npm ci`) because Amplify Gen 2/CDK nested dependencies do not always produce a lockfile `npm ci` accepts. `.npmrc` sets `legacy-peer-deps=true`.
+
 ## One-time setup
 
 1. In the [Amplify console](https://console.aws.amazon.com/amplify/), open your app → **Deploy settings** → ensure **Full-stack (Gen 2)** / backend deployments are enabled for the branch.
