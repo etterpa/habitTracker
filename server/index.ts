@@ -111,7 +111,15 @@ function validatePassword(password: string): string | null {
 }
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true })
+  try {
+    db.prepare(`SELECT 1`).get()
+    const userCount = (
+      db.prepare(`SELECT COUNT(*) AS n FROM users`).get() as { n: number }
+    ).n
+    res.json({ ok: true, database: true, users: userCount })
+  } catch {
+    res.status(503).json({ ok: false, database: false })
+  }
 })
 
 app.get("/api/auth/me", (req, res) => {
@@ -150,6 +158,7 @@ app.post("/api/auth/register", (req, res) => {
   }
 
   const user = registerUser(email, nickname, password)
+  console.info(`[auth] Account created ${user.email} (${user.id})`)
   issueAuthSession(res, user, user.id)
 })
 
@@ -170,6 +179,7 @@ app.post("/api/auth/login", (req, res) => {
     return
   }
 
+  console.info(`[auth] Signed in ${user.email} (${user.id})`)
   issueAuthSession(res, user, user.id)
 })
 
@@ -220,6 +230,7 @@ app.put("/api/data", (req, res) => {
      ON CONFLICT(user_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`,
   ).run(user.id, payload, updatedAt)
 
+  console.info(`[data] Saved app data for ${user.email} (${user.id})`)
   res.json({ ok: true, updatedAt })
 })
 

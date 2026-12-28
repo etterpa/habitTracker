@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { setAuthFlash } from "../services/authFlash"
 import { api, type AuthUser } from "../services/apiClient"
 import {
   pullRemoteAndMerge,
@@ -28,12 +29,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  const completeSignIn = useCallback(async (signedIn: AuthUser) => {
-    setUser(signedIn)
-    setRemoteSyncEnabled(true)
-    await pullRemoteAndMerge()
-    window.location.reload()
-  }, [])
+  const completeSignIn = useCallback(
+    async (signedIn: AuthUser, event: "login" | "register") => {
+      setRemoteSyncEnabled(true)
+      let syncOk = true
+      try {
+        await pullRemoteAndMerge()
+      } catch {
+        syncOk = false
+      }
+      setAuthFlash({ event, nickname: signedIn.nickname, syncOk })
+      setUser(signedIn)
+      window.location.reload()
+    },
+    [],
+  )
 
   const bootstrap = useCallback(async () => {
     try {
@@ -56,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (email: string, password: string) => {
       const { user: signedIn } = await api.login(email.trim(), password)
-      await completeSignIn(signedIn)
+      await completeSignIn(signedIn, "login")
     },
     [completeSignIn],
   )
@@ -68,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         nickname.trim(),
         password,
       )
-      await completeSignIn(signedIn)
+      await completeSignIn(signedIn, "register")
     },
     [completeSignIn],
   )
