@@ -1,7 +1,7 @@
 import type { MediaItem, MediaRating } from "../types/models"
 import { readJson, writeJson } from "./jsonStorage"
 
-const STORAGE_KEY = "habit-tracker-media"
+import { MEDIA_STORAGE_KEY as STORAGE_KEY } from "./storageKeys"
 
 function clampRating(value: unknown): MediaRating {
   const n = typeof value === "number" ? value : 0

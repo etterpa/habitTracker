@@ -1,7 +1,7 @@
 import type { Badge } from "../types/models"
 import { readJson, writeJson } from "./jsonStorage"
 
-const STORAGE_KEY = "habit-tracker-badges"
+import { BADGES_STORAGE_KEY as STORAGE_KEY } from "./storageKeys"
 
 export function listBadges(): Badge[] {
   return readJson<Badge[]>(STORAGE_KEY, [])
