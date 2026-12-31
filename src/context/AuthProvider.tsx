@@ -7,6 +7,7 @@ import {
   getSignedInUser,
   logIn,
   logOut,
+  saveNickname,
   type AuthUser,
   type SignInResult,
 } from "../services/authService"
@@ -78,6 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ),
       confirm: async (email: string, code: string, password: string) =>
         finishSignIn(await confirmAccount(email, code, password), "register"),
+      updateNickname: async (nickname: string) =>
+        setUser(await saveNickname(nickname)),
       logout,
     }),
     [user],
