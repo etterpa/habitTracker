@@ -1,107 +1,61 @@
-import { useEffect, useState } from "react"
-import { consumeAuthFlash, type AuthFlashPayload } from "../services/authFlash"
-import { getApiBase } from "../services/apiClient"
+import { useEffect, useState, useSyncExternalStore } from "react"
+import { isBackendConfigured } from "../services/amplifyClient"
+import { hasSyncFailed, subscribeToSyncFailure } from "../services/appDataSync"
+import {
+  clearAuthFlash,
+  readAuthFlash,
+  type AuthFlashPayload,
+} from "../services/authFlash"
 
-type ApiStatus = "checking" | "ok" | "unreachable"
+const NO_BACKEND_MESSAGE =
+  "Sign-in is off because no backend is deployed. Your data stays in this browser."
+const SYNC_FAILED_MESSAGE =
+  "Your changes are saved in this browser but could not reach your account. They will sync with your next change or reload."
 
-function apiUnreachableCopy(): string {
-  const host = typeof window !== "undefined" ? window.location.hostname : ""
-  if (host === "pellegri.no" || host.endsWith(".pellegri.no")) {
-    return (
-      "The API is not reachable yet. Deploy the Amplify Gen 2 backend from this repo (amplify.yml: Lambda + DynamoDB) so /api/* is rewritten to the function — not static HTML. See deploy/AMPLIFY.md."
-    )
-  }
-  return (
-    "Cannot reach the API. Run npm run dev (Vite + API) locally, or point /api/* to the Node server in production — static hosting alone cannot sign you in or save data."
-  )
-}
-
-function flashMessage(flash: AuthFlashPayload): string {
-  const { event, nickname, syncOk } = flash
-  if (!syncOk) {
-    return `Signed in as ${nickname}, but data could not sync with the server. Check that the API is running (npm run dev) or that /api reaches Node in production.`
-  }
-  if (event === "register") {
-    return `Account created — welcome, ${nickname}! Your profile is stored on the server and will stay in sync while you are signed in.`
-  }
-  return `Welcome back, ${nickname}! Your data was loaded from the server.`
+function flashMessage({ event, nickname }: AuthFlashPayload): string {
+  return event === "register"
+    ? `Account created — welcome, ${nickname}! Your data stays in sync while you are signed in.`
+    : `Welcome back, ${nickname}! Your data is up to date.`
 }
 
 export function AuthNotice() {
-  const [flash, setFlash] = useState<AuthFlashPayload | null>(null)
-  const [dismissed, setDismissed] = useState(false)
-  const [apiStatus, setApiStatus] = useState<ApiStatus>("checking")
+  const [flash, setFlash] = useState(readAuthFlash)
+  const syncFailed = useSyncExternalStore(subscribeToSyncFailure, hasSyncFailed)
 
   useEffect(() => {
-    setFlash(consumeAuthFlash())
-  }, [])
-
-  useEffect(() => {
-    if (!flash) return
-    const timer = window.setTimeout(() => setDismissed(true), 12_000)
+    clearAuthFlash()
+    const timer = window.setTimeout(() => setFlash(null), 12_000)
     return () => window.clearTimeout(timer)
-  }, [flash])
-
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      try {
-        const res = await fetch(`${getApiBase()}/api/health`, {
-          credentials: "include",
-        })
-        if (cancelled) return
-        const text = await res.text()
-        if (!res.ok || text.trimStart().startsWith("<")) {
-          setApiStatus("unreachable")
-          return
-        }
-        let body: { ok?: boolean; database?: boolean }
-        try {
-          body = JSON.parse(text) as { ok?: boolean; database?: boolean }
-        } catch {
-          setApiStatus("unreachable")
-          return
-        }
-        setApiStatus(body.ok && body.database !== false ? "ok" : "unreachable")
-      } catch {
-        if (!cancelled) setApiStatus("unreachable")
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
   }, [])
 
-  const showFlash = flash && !dismissed
-  const showApiWarning = apiStatus === "unreachable" && !showFlash
+  const warning = !isBackendConfigured
+    ? NO_BACKEND_MESSAGE
+    : syncFailed
+      ? SYNC_FAILED_MESSAGE
+      : null
+  const greeting = flash?.syncOk ? flashMessage(flash) : null
 
-  if (!showFlash && !showApiWarning) return null
-
-  const isError = showFlash ? !flash!.syncOk : true
+  if (!warning && !greeting) return null
 
   return (
     <div
       className={`mx-3 sm:mx-4 mt-3 rounded-lg border px-4 py-3 text-sm flex gap-3 items-start justify-between ${
-        isError
+        warning
           ? "border-amber-700/80 bg-amber-950/50 text-amber-100"
           : "border-emerald-700/80 bg-emerald-950/40 text-emerald-100"
       }`}
       role="status"
     >
-      <p className="leading-snug">
-        {showFlash
-          ? flashMessage(flash!)
-          : apiUnreachableCopy()}
-      </p>
-      {showFlash ? (
+      <p className="leading-snug">{warning ?? greeting}</p>
+      {warning ? null : (
         <button
           type="button"
           className="shrink-0 text-xs font-medium underline opacity-80 hover:opacity-100"
-          onClick={() => setDismissed(true)}
+          onClick={() => setFlash(null)}
         >
           Dismiss
         </button>
-      ) : null}
+      )}
     </div>
   )
 }

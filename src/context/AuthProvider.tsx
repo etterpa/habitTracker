@@ -1,113 +1,86 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { startSync, stopSync, syncNow } from "../services/appDataSync"
+import { setAuthFlash, type AuthFlashPayload } from "../services/authFlash"
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react"
-import { setAuthFlash } from "../services/authFlash"
-import { api, type AuthUser } from "../services/apiClient"
-import {
-  pullRemoteAndMerge,
-  setRemoteSyncEnabled,
-} from "../services/appDataSync"
+  confirmAccount,
+  createAccount,
+  getSignedInUser,
+  logIn,
+  logOut,
+  type AuthUser,
+  type SignInResult,
+} from "../services/authService"
 import { ALL_APP_STORAGE_KEYS } from "../services/storageKeys"
+import { AuthContext } from "./useAuth"
 
-type AuthContextValue = {
-  user: AuthUser | null
-  isLoading: boolean
-  login: (email: string, password: string) => Promise<void>
-  register: (email: string, nickname: string, password: string) => Promise<void>
-  logout: (options?: { clearBrowserData?: boolean }) => Promise<void>
+async function restoreSession(): Promise<AuthUser | null> {
+  const user = await getSignedInUser()
+  if (user) {
+    startSync(user.id)
+    await syncNow()
+  }
+  return user
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null)
+async function finishSignIn(
+  result: SignInResult,
+  event: AuthFlashPayload["event"],
+): Promise<SignInResult> {
+  if (result === "needs-code") return result
+  const user = await getSignedInUser()
+  if (!user) throw new Error("Sign-in did not complete. Please try again.")
+  startSync(user.id)
+  const syncOk = await syncNow()
+  setAuthFlash({ event, nickname: user.nickname, syncOk })
+  window.location.reload()
+  return result
+}
+
+async function logout(options?: { clearBrowserData?: boolean }) {
+  const synced = await syncNow()
+  if (
+    options?.clearBrowserData &&
+    !synced &&
+    !window.confirm(
+      "Your latest changes could not be saved to your account. Clear this browser and lose them?",
+    )
+  ) {
+    return
+  }
+  await logOut()
+  stopSync()
+  if (options?.clearBrowserData) {
+    for (const key of ALL_APP_STORAGE_KEYS) localStorage.removeItem(key)
+  }
+  window.location.reload()
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  const completeSignIn = useCallback(
-    async (signedIn: AuthUser, event: "login" | "register") => {
-      setRemoteSyncEnabled(true)
-      let syncOk = true
-      try {
-        await pullRemoteAndMerge()
-      } catch {
-        syncOk = false
-      }
-      setAuthFlash({ event, nickname: signedIn.nickname, syncOk })
-      setUser(signedIn)
-      window.location.reload()
-    },
-    [],
-  )
-
-  const bootstrap = useCallback(async () => {
-    try {
-      const { user: me } = await api.me()
-      setUser(me)
-      setRemoteSyncEnabled(true)
-      await pullRemoteAndMerge()
-    } catch {
-      setUser(null)
-      setRemoteSyncEnabled(false)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
-
   useEffect(() => {
-    void bootstrap()
-  }, [bootstrap])
-
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const { user: signedIn } = await api.login(email.trim(), password)
-      await completeSignIn(signedIn, "login")
-    },
-    [completeSignIn],
-  )
-
-  const register = useCallback(
-    async (email: string, nickname: string, password: string) => {
-      const { user: signedIn } = await api.register(
-        email.trim(),
-        nickname.trim(),
-        password,
-      )
-      await completeSignIn(signedIn, "register")
-    },
-    [completeSignIn],
-  )
-
-  const logout = useCallback(async (options?: { clearBrowserData?: boolean }) => {
-    try {
-      await api.logout()
-    } catch {
-      // still clear client state
-    }
-    setUser(null)
-    setRemoteSyncEnabled(false)
-    if (options?.clearBrowserData) {
-      for (const key of ALL_APP_STORAGE_KEYS) {
-        localStorage.removeItem(key)
-      }
-    }
-    window.location.reload()
+    restoreSession()
+      .then(setUser)
+      .catch(error => console.error("Could not restore session:", error))
+      .finally(() => setIsLoading(false))
   }, [])
 
   const value = useMemo(
     () => ({
       user,
-      isLoading,
-      login,
-      register,
+      login: async (email: string, password: string) =>
+        finishSignIn(await logIn(email, password), "login"),
+      register: async (email: string, nickname: string, password: string) =>
+        finishSignIn(
+          await createAccount(email, nickname, password),
+          "register",
+        ),
+      confirm: async (email: string, code: string, password: string) =>
+        finishSignIn(await confirmAccount(email, code, password), "register"),
       logout,
     }),
-    [user, isLoading, login, register, logout],
+    [user],
   )
 
   if (isLoading) {
@@ -119,10 +92,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return <AuthContext value={value}>{children}</AuthContext>
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider")
-  return ctx
 }

@@ -5,39 +5,27 @@ original youtbe video https://www.youtube.com/watch?v=9aTRnV6g0eQ
 
 ## Sign-in and cross-device sync
 
-Signed-in users store habits, stories, badges, and media in a **SQLite database** on the API server. Create an account with **email**, **nickname**, and **password** (only a salted **scrypt hash** is stored). Sign in with email and password; an **httpOnly session cookie** keeps you signed in on that browser for **30 days**.
+Guests keep everything in **localStorage**. Signed-in users also sync habits, stories, badges and media through **AWS Amplify Gen 2**: Cognito handles sign-in, and AppSync stores each item in DynamoDB. There is no API server in this repo.
 
-While signed in, local changes sync to the server automatically. Opening the app on another device with the same account loads the merged data after you sign in there.
+Create an account with **email**, **nickname** and **password**, then enter the code sent by email. You stay signed in on that browser for **30 days**.
 
-**Log out** ends the server session but keeps data in this browser. **Log out & clear browser** also wipes local app storage so you must sign in again.
+Changes sync automatically while signed in. Each item syncs on its own, so an item deleted on one device also disappears from the others.
+
+**Log out** keeps the data in this browser. **Log out & clear browser** also wipes it.
 
 ### Run locally
 
 ```bash
-cp .env.example .env
 npm install
-npm run dev            # Vite + API (proxy /api → :3001)
+npm run sandbox   # terminal 1: deploys your own AWS backend, writes amplify_outputs.json
+npm run dev       # terminal 2
 ```
 
-### Production (e.g. pellegri.no)
+`npm run sandbox` needs AWS credentials and creates real resources. Without it, the app still runs for guests, with sign-in off. Run `npm test` for the sync merge tests.
 
-**AWS Amplify (recommended):** UI + **Lambda API** + **DynamoDB** — see [`deploy/AMPLIFY.md`](deploy/AMPLIFY.md) and root `amplify.yml`. Local dev still uses SQLite via `npm run dev`.
+### Production
 
-**Self-hosted VPS:** UI + SQLite on one Node process — [`deploy/DEPLOY-PELLEGRI.md`](deploy/DEPLOY-PELLEGRI.md).
-
-```bash
-npm ci
-npm run build
-cp deploy/pellegri.no.env.example .env   # adjust paths
-npm run start
-npm run verify:api -- https://pellegri.no   # must print OK, not HTML
-```
-
-Put nginx (see `deploy/nginx-pellegri.no.example`) or CloudFront in front so **all** traffic or at least `/api/*` reaches this Node process.
-
-## 🚀 Key Changes and Architecture Update
-
-Habit and life-tracker data can stay in **localStorage** for guests, or sync to the **API + SQLite** when signed in.
+See [`deploy/AMPLIFY.md`](deploy/AMPLIFY.md).
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

@@ -1,5 +1,12 @@
 import { parseISO } from "date-fns"
 
+let onWrite: (() => void) | null = null
+
+/** Called after every `writeJson`. */
+export function setWriteListener(listener: () => void): void {
+  onWrite = listener
+}
+
 export function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key)
@@ -12,13 +19,7 @@ export function readJson<T>(key: string, fallback: T): T {
 
 export function writeJson<T>(key: string, value: T): void {
   localStorage.setItem(key, JSON.stringify(value))
-  import("./appDataSync")
-    .then(({ isRemoteSyncEnabled, scheduleRemoteSync }) => {
-      if (isRemoteSyncEnabled()) scheduleRemoteSync()
-    })
-    .catch(() => {
-      // sync module unavailable during tests
-    })
+  onWrite?.()
 }
 
 function dateReviver(_key: string, value: unknown) {
