@@ -14,6 +14,7 @@ type AuthContextValue = {
     code: string,
     password: string,
   ) => Promise<SignInResult>
+  updateNickname: (nickname: string) => Promise<void>
   logout: (options?: { clearBrowserData?: boolean }) => Promise<void>
 }
 

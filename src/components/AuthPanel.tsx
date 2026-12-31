@@ -1,13 +1,14 @@
 import { useId, useState } from "react"
 import { useAuth } from "../context/useAuth"
 import { resendCode } from "../services/authService"
+import { AccountMenu } from "./AccountMenu"
 import { Button } from "./Button"
 import { Field, Label } from "./Field"
 
 type Mode = "login" | "register" | "confirm"
 
 export function AuthPanel() {
-  const { user, login, register, confirm, logout } = useAuth()
+  const { user, login, register, confirm } = useAuth()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<Mode>("login")
   const [email, setEmail] = useState("")
@@ -44,31 +45,7 @@ export function AuthPanel() {
     setNotice("New code sent.")
   }
 
-  if (user) {
-    return (
-      <div className="flex flex-wrap items-center gap-2 shrink-0 justify-end">
-        <span className="text-sm text-zinc-300" title={user.email}>
-          Hi, <span className="font-semibold text-violet-300">{user.nickname}</span>
-        </span>
-        <Button variant="secondary" disabled={pending}
-          onClick={() => run(logout())}>
-          Log out
-        </Button>
-        <Button
-          variant="ghost-destructive"
-          disabled={pending}
-          onClick={() => run(logout({ clearBrowserData: true }))}
-        >
-          Log out &amp; clear browser
-        </Button>
-        {error ? (
-          <p className="w-full text-right text-xs text-red-400" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </div>
-    )
-  }
+  if (user) return <AccountMenu user={user} />
 
   return (
     <div className="relative shrink-0">

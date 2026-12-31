@@ -5,6 +5,7 @@ import {
   signIn,
   signOut,
   signUp,
+  updateUserAttributes,
 } from "aws-amplify/auth"
 import { isBackendConfigured } from "./amplifyClient"
 
@@ -91,6 +92,13 @@ export async function confirmAccount(
 
 export async function resendCode(email: string): Promise<void> {
   await resendSignUpCode({ username: normalizeEmail(email) })
+}
+
+export async function saveNickname(nickname: string): Promise<AuthUser | null> {
+  await updateUserAttributes({ userAttributes: { nickname } })
+  // The nickname is read from the ID token, which keeps the old one until then.
+  await fetchAuthSession({ forceRefresh: true })
+  return getSignedInUser()
 }
 
 export async function logOut(): Promise<void> {

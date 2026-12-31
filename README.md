@@ -11,7 +11,7 @@ Create an account with **email**, **nickname** and **password**, then enter the 
 
 Changes sync automatically while signed in. Each item syncs on its own, so an item deleted on one device also disappears from the others.
 
-**Log out** keeps the data in this browser. **Log out & clear browser** also wipes it.
+Click your nickname to open **Settings** (change your nickname, see your email) or to log out. **Log out** keeps the data in this browser. **Log out & clear browser** also wipes it.
 
 ### Run locally
 
