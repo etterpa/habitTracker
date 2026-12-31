@@ -10,13 +10,16 @@ export function setAuthFlash(payload: AuthFlashPayload): void {
   sessionStorage.setItem(AUTH_FLASH_KEY, JSON.stringify(payload))
 }
 
-export function consumeAuthFlash(): AuthFlashPayload | null {
-  const raw = sessionStorage.getItem(AUTH_FLASH_KEY)
-  if (!raw) return null
-  sessionStorage.removeItem(AUTH_FLASH_KEY)
+export function readAuthFlash(): AuthFlashPayload | null {
   try {
-    return JSON.parse(raw) as AuthFlashPayload
+    return JSON.parse(
+      sessionStorage.getItem(AUTH_FLASH_KEY) ?? "null",
+    ) as AuthFlashPayload | null
   } catch {
     return null
   }
+}
+
+export function clearAuthFlash(): void {
+  sessionStorage.removeItem(AUTH_FLASH_KEY)
 }

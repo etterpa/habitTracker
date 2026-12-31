@@ -1,25 +1,47 @@
 import { useId, useState } from "react"
-import { useAuth } from "../context/AuthProvider"
+import { useAuth } from "../context/useAuth"
+import { resendCode } from "../services/authService"
 import { Button } from "./Button"
 import { Field, Label } from "./Field"
 
-type Mode = "login" | "register"
+type Mode = "login" | "register" | "confirm"
 
 export function AuthPanel() {
-  const { user, isLoading, login, register, logout } = useAuth()
+  const { user, login, register, confirm, logout } = useAuth()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<Mode>("login")
   const [email, setEmail] = useState("")
   const [nickname, setNickname] = useState("")
   const [password, setPassword] = useState("")
+  const [code, setCode] = useState("")
+  const [notice, setNotice] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const formId = useId()
 
-  if (isLoading) {
-    return (
-      <span className="text-sm text-zinc-500 shrink-0">Checking session…</span>
-    )
+  function run(action: Promise<void>) {
+    setError(null)
+    setNotice(null)
+    setPending(true)
+    action
+      .catch(err =>
+        setError(err instanceof Error ? err.message : "Request failed"),
+      )
+      .finally(() => setPending(false))
+  }
+
+  async function submit() {
+    const result = await (mode === "login"
+      ? login(email, password)
+      : mode === "register"
+        ? register(email, nickname, password)
+        : confirm(email, code, password))
+    if (result === "needs-code") setMode("confirm")
+  }
+
+  async function sendNewCode() {
+    await resendCode(email)
+    setNotice("New code sent.")
   }
 
   if (user) {
@@ -28,15 +50,22 @@ export function AuthPanel() {
         <span className="text-sm text-zinc-300" title={user.email}>
           Hi, <span className="font-semibold text-violet-300">{user.nickname}</span>
         </span>
-        <Button variant="secondary" onClick={() => void logout()}>
+        <Button variant="secondary" disabled={pending}
+          onClick={() => run(logout())}>
           Log out
         </Button>
         <Button
           variant="ghost-destructive"
-          onClick={() => void logout({ clearBrowserData: true })}
+          disabled={pending}
+          onClick={() => run(logout({ clearBrowserData: true }))}
         >
           Log out &amp; clear browser
         </Button>
+        {error ? (
+          <p className="w-full text-right text-xs text-red-400" role="alert">
+            {error}
+          </p>
+        ) : null}
       </div>
     )
   }
@@ -85,71 +114,89 @@ export function AuthPanel() {
           </div>
 
           <h2 id={`${formId}-title`} className="text-sm font-semibold mb-1">
-            {mode === "login" ? "Welcome back" : "Create your account"}
+            {mode === "login"
+              ? "Welcome back"
+              : mode === "register"
+                ? "Create your account"
+                : "Check your email"}
           </h2>
           <p className="text-xs text-zinc-500 mb-4">
-            Stay signed in on this device for 30 days. Passwords are stored
-            encrypted on the server.
+            {mode === "confirm"
+              ? `Enter the code sent to ${email}.`
+              : mode === "register"
+                ? "Use at least 8 characters with upper and lower case, a number and a symbol."
+                : "Stay signed in on this device for 30 days."}
           </p>
 
           <form
             className="flex flex-col gap-3"
             onSubmit={e => {
               e.preventDefault()
-              setError(null)
-              setPending(true)
-              const action =
-                mode === "login"
-                  ? login(email, password)
-                  : register(email, nickname, password)
-              void action
-                .catch(err =>
-                  setError(err instanceof Error ? err.message : "Request failed"),
-                )
-                .finally(() => setPending(false))
+              run(submit())
             }}
           >
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`${formId}-email`}>Email</Label>
-              <Field
-                id={`${formId}-email`}
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-              />
-            </div>
-            {mode === "register" ? (
+            {mode === "confirm" ? (
               <div className="flex flex-col gap-1">
-                <Label htmlFor={`${formId}-nickname`}>Nickname</Label>
+                <Label htmlFor={`${formId}-code`}>Confirmation code</Label>
                 <Field
-                  id={`${formId}-nickname`}
-                  autoComplete="nickname"
+                  id={`${formId}-code`}
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
                   required
-                  minLength={2}
-                  value={nickname}
-                  onChange={e => setNickname(e.target.value)}
+                  value={code}
+                  onChange={e => setCode(e.target.value)}
                 />
               </div>
-            ) : null}
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`${formId}-password`}>Password</Label>
-              <Field
-                id={`${formId}-password`}
-                type="password"
-                autoComplete={
-                  mode === "login" ? "current-password" : "new-password"
-                }
-                required
-                minLength={8}
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-              />
-            </div>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={`${formId}-email`}>Email</Label>
+                  <Field
+                    id={`${formId}-email`}
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                  />
+                </div>
+                {mode === "register" ? (
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor={`${formId}-nickname`}>Nickname</Label>
+                    <Field
+                      id={`${formId}-nickname`}
+                      autoComplete="nickname"
+                      required
+                      minLength={2}
+                      value={nickname}
+                      onChange={e => setNickname(e.target.value)}
+                    />
+                  </div>
+                ) : null}
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={`${formId}-password`}>Password</Label>
+                  <Field
+                    id={`${formId}-password`}
+                    type="password"
+                    autoComplete={
+                      mode === "login" ? "current-password" : "new-password"
+                    }
+                    required
+                    minLength={8}
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
             {error ? (
               <p className="text-xs text-red-400" role="alert">
                 {error}
+              </p>
+            ) : null}
+            {notice ? (
+              <p className="text-xs text-emerald-400" role="status">
+                {notice}
               </p>
             ) : null}
             <Button type="submit" disabled={pending}>
@@ -157,8 +204,20 @@ export function AuthPanel() {
                 ? "Please wait…"
                 : mode === "login"
                   ? "Sign in"
-                  : "Create account"}
+                  : mode === "register"
+                    ? "Create account"
+                    : "Confirm"}
             </Button>
+            {mode === "confirm" ? (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={pending}
+                onClick={() => run(sendNewCode())}
+              >
+                Send a new code
+              </Button>
+            ) : null}
           </form>
         </div>
       ) : null}
